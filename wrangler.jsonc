@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "multi-ia",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Painel (HTML). run_worker_first: o Worker aplica o token/CSP e serve /mcp, /files e /api; o resto vai para os assets.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // Workers AI (grátis, sem cartão): Llama, Qwen, DeepSeek-R1, Gemma, FLUX, Whisper...
+  "ai": { "binding": "AI" },
+  // Workers KV (grátis): arquivos gerados. O wrangler cria o namespace sozinho no primeiro deploy.
+  "kv_namespaces": [{ "binding": "FILES" }],
+  // Cron gratuito: acorda o Space do llamafile a cada 12 h
+  "triggers": { "crons": ["0 */12 * * *"] },
+  "vars": {
+    "FILES_TTL_DAYS": "7",
+    "LLAMAFILE_URL": "",
+    "PUBLIC_URL": ""
+  },
+  "observability": { "enabled": true }
+}
