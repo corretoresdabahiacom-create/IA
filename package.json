@@ -22,7 +22,7 @@
     "@types/node": "^22.0.0",
     "puppeteer-core": "^24.0.0",
     "@sparticuz/chromium": "^138.0.0",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "wrangler": "^4.0.0"
   }
