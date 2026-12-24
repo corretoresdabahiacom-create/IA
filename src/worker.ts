@@ -6,7 +6,7 @@
  *  /*           → painel (assets estáticos)
  */
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { setEnv, env, type Env } from "./config.js";
+import { setEnv, env, bindings, type Env } from "./config.js";
 import { SERVER_NAME, SERVER_VERSION } from "./constants.js";
 import { createServer } from "./mcp.js";
 import { LlamafileProvider } from "./providers/llamafile.js";
@@ -41,6 +41,20 @@ function authorized(req: Request, url: URL): boolean {
   return safeEq(bearer, token) || safeEq(url.searchParams.get("t") ?? "", token);
 }
 
+// Freia tentativas de token (brute force / gasto de cota) sem precisar de serviço pago:
+// no plano gratuito do Cloudflare não há WAF/rate limit por IP, então usamos o próprio KV.
+const AUTH_FAIL_LIMIT = 20;
+const AUTH_FAIL_WINDOW_SEC = 300;
+async function authFailRateLimited(req: Request): Promise<boolean> {
+  const ip = req.headers.get("CF-Connecting-IP") ?? "sem-ip";
+  const key = `ratelimit/auth_${ip}`;
+  const raw = await bindings().FILES.get(key);
+  const n = raw ? Number(raw) || 0 : 0;
+  if (n >= AUTH_FAIL_LIMIT) return true;
+  await bindings().FILES.put(key, String(n + 1), { expirationTtl: AUTH_FAIL_WINDOW_SEC });
+  return false;
+}
+
 async function handle(req: Request, e: Env): Promise<Response> {
   const url = new URL(req.url);
   const cors = corsHeaders(req);
@@ -54,7 +68,10 @@ async function handle(req: Request, e: Env): Promise<Response> {
   const protectedRoute = url.pathname === "/mcp" || url.pathname.startsWith("/files/") || url.pathname.startsWith("/api/");
   if (protectedRoute) {
     if (!env("MCP_AUTH_TOKEN")) return json({ error: "MCP_AUTH_TOKEN não configurado: rode `npx wrangler secret put MCP_AUTH_TOKEN` (o servidor recusa tudo sem token para ninguém gastar sua cota grátis)." }, 503);
-    if (!authorized(req, url)) return json({ error: "token inválido ou ausente" }, 401, cors);
+    if (!authorized(req, url)) {
+      if (await authFailRateLimited(req)) return json({ error: "muitas tentativas; aguarde alguns minutos" }, 429, cors);
+      return json({ error: "token inválido ou ausente" }, 401, cors);
+    }
   }
 
   if (url.pathname === "/mcp") {
