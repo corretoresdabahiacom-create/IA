@@ -61,7 +61,7 @@ async function handle(req: Request, e: Env): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   const origin = req.headers.get("Origin");
   // Escritas/chamadas só do próprio site (ou origens liberadas): bloqueia CSRF de outros sites.
-  if (origin && req.method !== "GET" && req.method !== "HEAD" && new URL(origin).host !== url.host && !cors["Access-Control-Allow-Origin"]) return json({ error: "origem não permitida" }, 403);
+  if (origin && req.method !== "GET" && req.method !== "HEAD" && !cors["Access-Control-Allow-Origin"] && URL.parse(origin)?.host !== url.host) return json({ error: "origem não permitida" }, 403);
 
   if (url.pathname === "/api/health") return json({ ok: true, name: SERVER_NAME, version: SERVER_VERSION, tokenConfigured: Boolean(env("MCP_AUTH_TOKEN")) });
 
@@ -110,7 +110,7 @@ async function handle(req: Request, e: Env): Promise<Response> {
   // Painel (assets estáticos) + cabeçalhos de segurança
   const res = await e.ASSETS.fetch(req);
   const h = new Headers(res.headers);
-  h.set("Content-Security-Policy", CSP); h.set("X-Content-Type-Options", "nosniff"); h.set("Referrer-Policy", "no-referrer");
+  h.set("Content-Security-Policy", CSP); h.set("X-Content-Type-Options", "nosniff"); h.set("Referrer-Policy", "no-referrer"); h.set("Strict-Transport-Security", "max-age=31536000"); h.set("X-Frame-Options", "DENY");
   return new Response(res.body, { status: res.status, headers: h });
 }
 

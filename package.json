@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx scripts/test-ssrf.ts && tsx scripts/test-worker.ts",
     "test:ui": "tsx scripts/test-ui.ts",
+    "pentest": "tsx scripts/pentest.ts",
     "verify": "tsx scripts/verify-coverage.ts"
   },
   "dependencies": {
