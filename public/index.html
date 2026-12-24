@@ -247,8 +247,11 @@ function el(tag, props = {}, ...kids) {
 }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), 4000); }
 const authHeaders = () => (S.token ? { Authorization: "Bearer " + S.token } : {});
-const tq = () => (S.token ? "?t=" + encodeURIComponent(S.token) : "");
-function fileUrl(key) { return "/files/" + key.split("/").map(encodeURIComponent).join("/") + tq(); }
+function fileUrl(key) { return "/files/" + key.split("/").map(encodeURIComponent).join("/"); }
+// O token vai só no cabeçalho Authorization (nunca na URL, para não cair em logs/histórico): prévias e downloads viram blob: URLs.
+const _blobUrls = new Map();
+function blobUrl(key) { if (!_blobUrls.has(key)) _blobUrls.set(key, getBlob(key).then(b => URL.createObjectURL(b))); return _blobUrls.get(key); }
+function lazy(node, attr, key) { blobUrl(key).then(u => node.setAttribute(attr, u)).catch(() => { _blobUrls.delete(key); node.title = "não consegui carregar " + key; }); return node; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- cliente MCP (Streamable HTTP, sem sessão) ---------- */
@@ -268,7 +271,7 @@ async function rpc(method, params) {
 const tool = (name, args = {}) => rpc("tools/call", { name, arguments: args });
 const textOf = r => (r.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
 async function toolJson(name, args = {}) { const r = await tool(name, { ...args, response_format: "json" }); if (r.isError) throw new Error(textOf(r)); return r.structuredContent || JSON.parse(textOf(r)); }
-async function getBlob(key) { const r = await fetch(fileUrl(key)); if (!r.ok) throw new Error("não consegui baixar " + key + " (" + r.status + ")"); return r.blob(); }
+async function getBlob(key) { const r = await fetch(fileUrl(key), { headers: authHeaders() }); if (!r.ok) throw new Error("não consegui baixar " + key + " (" + r.status + ")"); return r.blob(); }
 
 /* ---------- renderização de resultados ---------- */
 const kindOf = n => /\.(png|jpe?g|webp|gif|bmp)$/i.test(n) ? "image" : /\.(mp4|webm|mov|mkv)$/i.test(n) ? "video" : /\.(mp3|wav|m4a|ogg)$/i.test(n) ? "audio" : /\.srt$/i.test(n) ? "srt" : /\.zip$/i.test(n) ? "zip" : "file";
@@ -291,13 +294,13 @@ function md(text) {
 }
 function addItem(it) { S.items.push({ id: S.nextId++, use: it.kind === "image" || it.kind === "video", duration: "", ...it }); renderItems(); }
 function mediaCard(key) {
-  const name = key.split("/").pop(), kind = kindOf(name), url = fileUrl(key);
-  const body = kind === "image" ? el("a", { href: url, target: "_blank" }, el("img", { src: url, loading: "lazy", alt: name }))
-    : kind === "audio" ? el("audio", { src: url, controls: true, preload: "metadata" })
-    : kind === "zip" ? el("a", { class: "btn", href: url, download: name, style: "text-decoration:none;display:inline-block" }, "⬇ Baixar projeto (.zip)")
-    : el("a", { href: url, target: "_blank" }, "abrir " + name);
+  const name = key.split("/").pop(), kind = kindOf(name), L = (n, a = "href") => lazy(n, a, key);
+  const body = kind === "image" ? L(el("a", { target: "_blank" }, L(el("img", { loading: "lazy", alt: name }), "src")))
+    : kind === "audio" ? L(el("audio", { controls: true, preload: "metadata" }), "src")
+    : kind === "zip" ? L(el("a", { class: "btn", download: name, style: "text-decoration:none;display:inline-block" }, "⬇ Baixar projeto (.zip)"))
+    : L(el("a", { target: "_blank" }, "abrir " + name));
   const add = (kind === "image" || kind === "audio" || kind === "srt") ? el("button", { class: "btn sec sm", type: "button", onclick: async e => { e.target.disabled = true; try { const blob = await getBlob(key); addItem({ name, kind, blob, url: URL.createObjectURL(blob) }); toast("Adicionado em 🎞️ Montagem"); } catch (er) { toast(er.message); } e.target.disabled = false; } }, "＋ montagem") : null;
-  return el("div", { class: "media", "data-key": key }, body, el("div", { class: "cap" }, key), el("div", { class: "row", style: "margin:0" }, kind !== "zip" ? el("a", { class: "btn sec sm", href: url, download: name, style: "text-decoration:none;display:inline-block;border-radius:10px" }, "⬇ baixar") : null, add));
+  return el("div", { class: "media", "data-key": key }, body, el("div", { class: "cap" }, key), el("div", { class: "row", style: "margin:0" }, kind !== "zip" ? L(el("a", { class: "btn sec sm", download: name, style: "text-decoration:none;display:inline-block;border-radius:10px" }, "⬇ baixar")) : null, add));
 }
 function show(out, result) {
   out.replaceChildren();
@@ -568,10 +571,10 @@ function prod(dry) {
 }
 $("#btnProdDry").onclick = () => prod(true); $("#btnProd").onclick = () => prod(false);
 async function loadKit(id) {
-  const kit = await (await fetch(fileUrl(`kits/${id}.json`))).json(); S.kit = kit;
+  const kit = await (await fetch(fileUrl(`kits/${id}.json`), { headers: authHeaders() })).json(); S.kit = kit;
   const box = $("#kitBox");
   box.replaceChildren(el("div", { class: "card" }, el("h2", {}, "🎬 Kit: " + kit.title), el("p", { class: "hint" }, `${kit.scenes.length} cenas · ${kit.aspect} · ${kit.scenes.filter(s => s.audio).length} narrações`),
-    ...kit.scenes.map(s => el("div", { class: "kitscene" }, s.image ? el("img", { src: fileUrl(s.image), alt: "" }) : null, el("span", {}, s.narration))),
+    ...kit.scenes.map(s => el("div", { class: "kitscene" }, s.image ? lazy(el("img", { alt: "" }), "src", s.image) : null, el("span", {}, s.narration))),
     el("div", { class: "row" }, el("button", { class: "btn", id: "btnKit", type: "button", onclick: () => assembleKit() }, "🎬 Montar vídeo no navegador")), el("div", { class: "out", id: "outKit" })));
 }
 async function assembleKit() {

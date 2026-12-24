@@ -35,7 +35,7 @@ try {
   const evil = await fetch(`${worker.base}/mcp`, { method: "POST", headers: { ...AUTH, Origin: "https://site-malicioso.com", "Content-Type": "application/json" }, body: "{}" });
   ok("origem de outro site → 403 mesmo com token", evil.status === 403);
   const t = await fetch(`${worker.base}/files/images/nao-existe.png?t=test-token`);
-  ok("token também aceito via ?t= (para <img>/<audio>)", t.status === 404);
+  ok("token em ?t= NÃO é mais aceito (vazaria em logs)", t.status === 401);
   ok("chave de arquivo inválida (path traversal) → 404", (await get("/files/..%2f..%2fetc%2fpasswd")).status === 404 && (await get("/files/images/..%2fsecret")).status === 404);
   const page = await get("/", {});
   ok("painel é servido sem token (para digitar o token) com CSP", page.ok && (page.headers.get("content-security-policy") ?? "").includes("default-src 'self'"));

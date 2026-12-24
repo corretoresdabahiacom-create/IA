@@ -133,7 +133,7 @@ try {
   ok("transcrição (Whisper grátis) do arquivo local", true);
   const wavInfo = await page.evaluate(async () => {
     const l = await (window as any).toolJson("media_list_files", { dir: "uploads", limit: 10 }); const key = l.files.find((f: any) => /fala/.test(f.key)).key;
-    const b = new DataView(await (await fetch((window as any).fileUrl(key))).arrayBuffer()); return { rate: b.getUint32(24, true), ch: b.getUint16(22, true), bits: b.getUint16(34, true), bytes: b.byteLength };
+    const b = new DataView(await (await (window as any).getBlob(key)).arrayBuffer()); return { rate: b.getUint32(24, true), ch: b.getUint16(22, true), bits: b.getUint16(34, true), bytes: b.byteLength };
   });
   ok("o navegador enviou só o áudio: WAV 16 kHz mono 16-bit", wavInfo.rate === 16000 && wavInfo.ch === 1 && wavInfo.bits === 16 && wavInfo.bytes < 200_000, JSON.stringify(wavInfo));
   await setv("#trFmt", "srt"); await click("#btnTr"); await W(`document.querySelector('#outTr').innerText.includes('-->')`);

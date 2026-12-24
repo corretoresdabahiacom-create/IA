@@ -34,11 +34,11 @@ function corsHeaders(req: Request): Record<string, string> {
   return { "Access-Control-Allow-Origin": origin, Vary: "Origin", "Access-Control-Allow-Headers": "content-type, accept, authorization, mcp-protocol-version, mcp-session-id, last-event-id", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Expose-Headers": "mcp-session-id" };
 }
 
-function authorized(req: Request, url: URL): boolean {
+function authorized(req: Request): boolean {
   const token = env("MCP_AUTH_TOKEN");
   if (!token) return false;
   const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  return safeEq(bearer, token) || safeEq(url.searchParams.get("t") ?? "", token);
+  return safeEq(bearer, token); // só cabeçalho: token em URL vazaria para logs/histórico
 }
 
 // Freia tentativas de token (brute force / gasto de cota) sem precisar de serviço pago:
@@ -68,7 +68,7 @@ async function handle(req: Request, e: Env): Promise<Response> {
   const protectedRoute = url.pathname === "/mcp" || url.pathname.startsWith("/files/") || url.pathname.startsWith("/api/");
   if (protectedRoute) {
     if (!env("MCP_AUTH_TOKEN")) return json({ error: "MCP_AUTH_TOKEN não configurado: rode `npx wrangler secret put MCP_AUTH_TOKEN` (o servidor recusa tudo sem token para ninguém gastar sua cota grátis)." }, 503);
-    if (!authorized(req, url)) {
+    if (!authorized(req)) {
       if (await authFailRateLimited(req)) return json({ error: "muitas tentativas; aguarde alguns minutos" }, 429, cors);
       return json({ error: "token inválido ou ausente" }, 401, cors);
     }
