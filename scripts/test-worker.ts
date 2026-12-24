@@ -40,6 +40,16 @@ try {
   const page = await get("/", {});
   ok("painel é servido sem token (para digitar o token) com CSP", page.ok && (page.headers.get("content-security-policy") ?? "").includes("default-src 'self'"));
 
+  {
+    const ip = "203.0.113.55"; // IP de teste (RFC 5737) próprio, para não afetar os demais testes
+    const bad = () => fetch(`${worker.base}/mcp`, { method: "POST", headers: { "CF-Connecting-IP": ip, "Content-Type": "application/json" }, body: "{}" });
+    let last429At = -1;
+    for (let i = 0; i < 25; i++) { const r = await bad(); if (r.status === 429) { last429At = i; break; } }
+    ok("força bruta de token → 429 após o limite (não fica aberto a flood)", last429At >= 0 && last429At < 25, `429 na tentativa ${last429At}`);
+    const good = await fetch(`${worker.base}/mcp`, { method: "POST", headers: { ...AUTH, "CF-Connecting-IP": ip, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+    ok("mesmo IP com token correto não é bloqueado pelo limite", good.status === 200);
+  }
+
   console.log("\n[2] Ferramentas registradas");
   const { tools } = await client.listTools();
   const expected = ["ia_health", "ia_list_providers", "ia_chat", "ia_ensemble", "ia_vibe_code", "ia_code_review", "ia_vision_describe", "ia_embed", "ia_wake_llamafile", "media_generate_image", "media_text_to_speech", "media_transcribe", "media_produce_video", "media_list_files"];

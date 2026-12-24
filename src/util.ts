@@ -140,9 +140,10 @@ export function assertPublicHttpUrl(raw: string): URL {
   let u: URL;
   try { u = new URL(raw); } catch { throw new Error(`URL inválida: ${raw}`); }
   if (!["http:", "https:"].includes(u.protocol)) throw new Error("Só são aceitas URLs http(s).");
-  const host = u.hostname.replace(/^\[|\]$/g, "");
-  const priv = host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")
-    || /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || /^(::1?$|fc|fd|fe80)/i.test(host);
+  const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  // ::ffff:… (IPv4 embutido em IPv6) e 100.64/10 (CGNAT) também são internos.
+  const priv = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")
+    || /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.)/.test(host) || /^(::1?$|::ffff:|fc|fd|fe80)/i.test(host);
   if (priv) throw new Error(`URL bloqueada (host local/privado): ${host}`);
   return u;
 }
